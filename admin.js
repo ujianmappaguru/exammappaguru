@@ -1658,7 +1658,7 @@ const MENU_UTAMA = [
   { key: "soal", judul: "Bank Soal", sub: "Kelola bank & butir soal ujian", ikon: "📝", render: () => rSoal() },
   { key: "hasil", judul: "Hasil Ujian", sub: "Rekap nilai & status pengerjaan siswa", ikon: "📊", render: () => rHasil() },
   { key: "monitor", judul: "Monitor Ujian", sub: "Pantau siswa selama ujian berlangsung", ikon: "📡", render: () => rMonitor() },
-  { key: "cetakujian", judul: "Cetak Hadir & BA", sub: "Daftar hadir & berita acara ujian", ikon: "🖨️", render: () => rCetakUjian() },
+  { key: "cetakujian", judul: "Cetak Hadir & BA", sub: "Daftar hadir (versi 1 & 2), berita acara & token ujian", ikon: "🖨️", render: () => rCetakUjian() },
   { key: "tidakikut", judul: "Siswa Tidak Ikut Ujian", sub: "Daftar siswa yang tidak mengikuti ujian, per hari atau rentang tanggal", ikon: "🚫", render: () => rTidakIkut() },
   { key: "admin", judul: "Admin", sub: "Manajemen akun administrator", ikon: "🛡️", render: rAdmin },
   { key: "panduan", judul: "Panduan & Tata Tertib", sub: "Cara memakai aplikasi, tata cara & tata tertib ujian", ikon: "📖", render: () => rPanduan() },

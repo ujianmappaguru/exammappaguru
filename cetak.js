@@ -660,7 +660,7 @@ function ctPratinjau(P) {
   CT.P = P;
   const gp = document.createElement("style");
   gp.id = "gaya-cetak-print";
-  gp.textContent = CT_CSS_CETAK;
+  gp.textContent = P.orient === "landscape" ? CT_CSS_CETAK.replace("A4 portrait", "A4 landscape") : CT_CSS_CETAK;
   document.head.appendChild(gp);
   const el = document.createElement("div");
   el.id = "cetak-layar";
@@ -668,13 +668,13 @@ function ctPratinjau(P) {
     <div class="cetak-bar no-print">
       <div class="cetak-bar-judul"><b>Pratinjau cetak</b><small>${esc(P.ringkas)}</small></div>
       <div class="aksi">
-        <label>Tanggal tanda tangan <input type="date" class="input" id="ct-tgl" value="${esc(P.tgl)}"></label>
+        ${P.tanpaTgl ? "" : `<label>Tanggal tanda tangan <input type="date" class="input" id="ct-tgl" value="${esc(P.tgl)}"></label>`}
         <button class="btn btn-primary" id="ct-cetak" type="button">🖨️ Cetak / Simpan PDF</button>
         <button class="btn" id="ct-tutup" type="button">Tutup</button>
       </div>
     </div>
-    <p class="cetak-petunjuk no-print">Untuk menyimpan PDF: klik <b>Cetak / Simpan PDF</b>, lalu pada pilihan Printer/Tujuan pilih <b>Simpan sebagai PDF</b>. Pilih kertas A4 dan matikan opsi “Header dan footer” bila ada.</p>
-    <div class="cetak-kertas" id="ct-isi"></div>`;
+    <p class="cetak-petunjuk no-print">Untuk menyimpan PDF: klik <b>Cetak / Simpan PDF</b>, lalu pada pilihan Printer/Tujuan pilih <b>Simpan sebagai PDF</b>. Pilih kertas A4${P.orient === "landscape" ? " (orientasi landscape)" : ""} dan matikan opsi “Header dan footer” bila ada.</p>
+    <div class="cetak-kertas${P.orient === "landscape" ? " land" : ""}" id="ct-isi"></div>`;
   document.body.appendChild(el);
   document.body.style.overflow = "hidden";
 
@@ -683,7 +683,7 @@ function ctPratinjau(P) {
   };
   gambar();
 
-  $("#ct-tgl").onchange = (e) => { if (e.target.value) { P.tgl = e.target.value; gambar(); } };
+  if ($("#ct-tgl")) $("#ct-tgl").onchange = (e) => { if (e.target.value) { P.tgl = e.target.value; gambar(); } };
   $("#ct-isi").addEventListener("change", (e) => {
     const i = e.target.dataset && e.target.dataset.ttd;
     if (i === undefined) return;
@@ -751,15 +751,16 @@ const ctBagian = (d, o) => (d ? fmtWITA(d, o) : "");
 const ctTtdPengawas = () => `<div class="ttd-2">${[1, 2].map((n) => `<div class="ttd-blok">
   <div>Pengawas ${n},</div><div class="ttd-ruang"></div><div>(.....................................)</div><div>NIP. ..............................</div></div>`).join("")}</div>`;
 
-async function rCetakUjian() {
+async function rCetakUjianV1(wadah) {
+  const W = wadah || konten();
   await Promise.all([muatKelas(), muatMapel(), muatSiswa()]);
   const kelas = [...S.kelas].sort((a, b) => urut(a.nama, b.nama));
-  if (!kelas.length) { konten().innerHTML = kosong("Belum ada kelas", "Daftar hadir mengambil siswa dari data kelas. Tambahkan kelas dan siswa di menu Data."); return; }
+  if (!kelas.length) { W.innerHTML = kosong("Belum ada kelas", "Daftar hadir mengambil siswa dari data kelas. Tambahkan kelas dan siswa di menu Data."); return; }
   const pilih = new Set(); // id siswa terpilih (tetap tersimpan saat ganti kelas)
   const siswaKelas = (kid) => S.siswa.filter((s) => s.kelas_id === kid && s.aktif !== false).sort((a, b) => urut(a.nama, b.nama));
   const opsiKelas = (semua) => (semua ? '<option value="*">Semua kelas</option>' : "") + kelas.map((k) => `<option value="${k.id}">${esc(k.nama)}</option>`).join("");
 
-  konten().innerHTML = `
+  W.innerHTML = `
     <div class="catatan"><b>Bisa dicetak kapan saja</b> — tidak perlu menunggu ujian atau bank soal aktif. Isian yang dikosongkan dicetak sebagai titik-titik untuk ditulis tangan.</div>
 
     <div class="panel-mewah" style="max-width:880px;margin-bottom:1.2rem">
@@ -822,8 +823,8 @@ async function rCetakUjian() {
       </div>
     </div>`;
 
-  const q = (s) => konten().querySelector(s);
-  const mode = () => konten().querySelector('input[name="dh-mode"]:checked').value;
+  const q = (s) => W.querySelector(s);
+  const mode = () => W.querySelector('input[name="dh-mode"]:checked').value;
   const hitung = () => { q("#dh-jml").textContent = `${pilih.size} siswa dipilih`; };
   const gambarSiswa = () => {
     const d = siswaKelas(q("#dh-kelas").value);
@@ -839,7 +840,7 @@ async function rCetakUjian() {
     q("#dh-b-siswa").hidden = !sis;
     if (sis) gambarSiswa();
   };
-  konten().querySelectorAll('input[name="dh-mode"]').forEach((r) => (r.onchange = atur));
+  W.querySelectorAll('input[name="dh-mode"]').forEach((r) => (r.onchange = atur));
   q("#dh-kelas").onchange = () => { if (mode() === "siswa") gambarSiswa(); };
   q("#dh-daftar").addEventListener("change", (e) => {
     const id = e.target.dataset && e.target.dataset.sid;
