@@ -4,12 +4,12 @@
 //   CDN, dan semua permintaan non-GET TIDAK disentuh, jadi data ujian selalu langsung ke server.
 // - Jaringan dulu supaya perubahan kode langsung terpakai (tidak terjebak versi lama).
 // - Naikkan VERSI bila ingin membuang cache lama.
-const VERSI = "ujian-v11";
+const VERSI = "ujian-v12";
 const INTI = [
   "./", "index.html", "siswa.html", "admin.html", "guru.html",
   "style.css", "config.js", "common.js", "anticurang.js", "pwa.js",
   "siswa.js", "admin.js", "soal.js", "eksporsoal.js", "hasil.js", "penilaian.js", "monitor.js", "cetak.js", "absenujian.js", "panduan.js", "jadwalujian.js",
-  "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon-64.png",
+  "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon-64.png", "sampul-login.jpg", "sampul-login-800.webp", "sampul-login-1600.webp",
 ];
 
 self.addEventListener("install", (e) => {
