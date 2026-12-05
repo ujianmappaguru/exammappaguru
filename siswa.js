@@ -51,6 +51,15 @@ const CBT = {
 // server hanya menerima salinan cadangan tiap jeda ini (bukan tiap klik).
 // Jawaban final tetap dikirim utuh saat "Kumpulkan", jadi aman.
 const SYNC_JEDA_MS = 30000;
+// Waktu habis: penundaan acak maksimal ini sebelum jawaban dikirim, supaya ratusan siswa
+// tidak memanggil server di detik yang sama. Server menerima pengumpulan sampai 60 dtk setelah
+// batas waktu (15_fix_keamanan.sql), jadi total keterlambatan dijaga <= JITTER_KUMPUL_BATAS_MS.
+const JITTER_KUMPUL_MS = 15000;
+const JITTER_KUMPUL_BATAS_MS = 30000;
+// Mulai ujian pertama kali: penundaan acak maksimal ini sebelum paket soal diminta, supaya ratusan
+// siswa tidak menyerbu server di detik yang sama. Waktu ujian dihitung server saat paket pertama
+// diambil, jadi jeda ini tidak mengurangi waktu pengerjaan siswa.
+const JITTER_MULAI_MS = 8000;
 
 const HURUF_OPSI = "ABCDEF";
 
@@ -827,6 +836,15 @@ async function bukaRuangUjian(ujianId) {
     // Anti curang: cek syarat (GPS, dsb.) SEBELUM soal diminta dari server
     await AC.prasyarat(ujianId);
 
+    // Mulai pertama kali di perangkat ini (belum ada cadangan jawaban lokal): tunda acak singkat.
+    // Membuka ulang ujian yang sedang berjalan (refresh, kembali dari daftar) tidak ditunda,
+    // karena waktunya sudah berjalan di server.
+    if (!bacaLokal(kunciJawab(ujianId))) {
+      await new Promise((r) => setTimeout(r, Math.random() * JITTER_MULAI_MS));
+      // Siswa pindah halaman selama jeda: biarkan halaman barunya yang bekerja.
+      if (location.hash.slice(1).split("/")[1] !== ujianId) return;
+    }
+
     // Cache paket soal di perangkat ini (jika ada)
     const cache = bacaLokal(kunciPaket(ujianId));
     const cacheValid = cache && cache.versi && Array.isArray(cache.soal) && cache.soal.length > 0;
@@ -1477,9 +1495,19 @@ async function kumpulkanUjianSekarang(otomatis = false) {
   if (CBT.saveTimer) { clearTimeout(CBT.saveTimer); CBT.saveTimer = null; }
   if (CBT.retryTimer) { clearTimeout(CBT.retryTimer); CBT.retryTimer = null; }
 
-  const modalProses = tampilModal("Mengumpulkan Ujian", `<p class="memuat">Menyimpan dan menghitung hasil ujian Anda...</p>`, { kunci: true });
+  const modalProses = tampilModal("Mengumpulkan Ujian", `<p class="memuat">${otomatis === true ? "Waktu habis. Jawaban Anda sedang dikirim..." : "Menyimpan dan menghitung hasil ujian Anda..."}</p>`, { kunci: true });
 
   try {
+    // Waktu habis: tunda acak (hanya percobaan pertama per ujian; percobaan ulang langsung).
+    // Layar sudah terkunci oleh modal di atas, jadi siswa tidak bisa mengubah jawaban selama jeda.
+    // Siswa yang sudah telat (mis. HP baru menyala) ditunda lebih singkat atau tidak sama sekali.
+    if (otomatis === true && CBT.jitterUjianId !== CBT.ujian.id) {
+      CBT.jitterUjianId = CBT.ujian.id;
+      const telat = Math.max(0, sekarangMs() - CBT.akhirMs);
+      const maksTunda = Math.min(JITTER_KUMPUL_MS, Math.max(0, JITTER_KUMPUL_BATAS_MS - telat));
+      if (maksTunda > 0) await new Promise((r) => setTimeout(r, Math.random() * maksTunda));
+    }
+
     const { data, error } = await sb.rpc("kumpulkan_ujian_siswa", {
       p_ujian_id: CBT.ujian.id,
       p_jawaban: CBT.jawaban,

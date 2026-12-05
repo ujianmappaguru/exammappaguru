@@ -2,21 +2,27 @@
 // =====================================================================
 //  ADMIN & GURU - MONITOR UJIAN (#monitor) + PENGATURAN ANTI CURANG
 //
-//  Monitor: satu panggilan ringan (monitor_ujian) tiap 15-60 detik, hanya
-//  saat halaman terbuka dan tab terlihat. Log rinci per siswa baru diambil
-//  saat tombol "Rincian" diklik.
+//  Monitor: satu panggilan ringan (monitor_berjalan) tiap 15-60 detik untuk
+//  SEMUA ujian yang sedang berjalan, hanya saat halaman terbuka dan tab
+//  terlihat. Yang dikirim server hanya siswa bermasalah (pelanggaran, di luar
+//  area, senyap/terputus); sisanya berupa angka ringkasan. Log rinci per siswa
+//  baru diambil saat tombol "Rincian" diklik. Reset pelanggaran: khusus admin.
 //
 //  Pengaturan (khusus admin): kartu "Anti curang & lokasi ujian" yang
 //  disisipkan ke menu Pengaturan oleh cetak.js.
 //
-//  Butuh 22_anti_curang_monitor.sql sudah dijalankan di Supabase.
+//  Butuh 22, 24 dan 32_monitor_berjalan_reset_admin.sql sudah dijalankan di Supabase.
 // =====================================================================
 const MN = {
-  ujianId: "", kelas: "", status: "", cari: "", urut: "kelas", jeda: 20,
-  ujian: [], data: null, t0: 0, timer: null, memuat: false,
-  pilih: new Set(),   // siswa_id yang dicentang untuk reset massal
+  ujianId: "",        // filter ujian ("" = semua ujian berjalan)
+  kelas: "", jenis: "", cari: "", jeda: 20,
+  ujian: [],          // daftar SEMUA ujian; hanya dimuat saat "Cetak laporan" (dipakai lpDialog)
+  data: null, t0: 0, timer: null, memuat: false,
+  pilih: new Set(),   // kunci "ujianId|siswaId" yang dicentang untuk reset massal (admin)
 };
 
+const mnAdmin = () => PANEL === "admin";
+const mnKunci = (b) => `${b.ujian_id}|${b.siswa_id}`;
 const mnEpochSekarang = () => (MN.data ? MN.data.server_epoch + (performance.now() - MN.t0) / 1000 : Date.now() / 1000);
 const mnWaktu = (t) => (t ? fmtWITA(t, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-");
 const mnJam = (epoch) => (epoch ? fmtWITA(new Date(epoch * 1000), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-");
@@ -36,53 +42,67 @@ const MN_LABEL = {
   kembali_aktif: ["Kembali ke halaman ujian", "ok"],
   ke_daftar: ["Keluar ke daftar ujian", "warn"],
   offline: ["Koneksi terputus", "warn"],
-  reset: ["Pelanggaran direset pengawas", "ok"],
+  reset: ["Pelanggaran direset admin", "ok"],
 };
 
 function mnStatusAktivitas(b) {
   // Hanya relevan saat siswa sedang mengerjakan.
   if (b.status !== "mengerjakan") return { k: "-", teks: "-" };
-  if (!b.aktif_epoch) return { k: "putus", teks: "Belum ada laporan" };
-  const selang = Math.max(0, mnEpochSekarang() - b.aktif_epoch);
   const iv = (MN.data && MN.data.anticurang && MN.data.anticurang.interval) || 45;
+  const kini = mnEpochSekarang();
+  if (!b.aktif_epoch) {
+    const mulai = b.mulai_pada ? new Date(b.mulai_pada).getTime() / 1000 : 0;
+    if (mulai && kini - mulai <= iv * 2 + 20) return { k: "aktif", teks: "Baru mulai" };
+    return { k: "putus", teks: "Belum ada laporan" };
+  }
+  const selang = Math.max(0, kini - b.aktif_epoch);
   const menit = Math.round(selang / 60);
   if (selang <= iv * 2 + 20) return { k: "aktif", teks: "Aktif" };
   if (selang <= iv * 6) return { k: "senyap", teks: `Senyap ${menit < 1 ? "<1" : menit} mnt` };
   return { k: "putus", teks: `Terputus ${menit} mnt` };
 }
 
-async function rMonitor() {
+// Jenis masalah satu siswa: pelanggaran | batas | luar | putus
+function mnJenis(b, maks) {
+  const j = [];
+  const kerja = b.status === "mengerjakan";
+  if ((b.pelanggaran || 0) > 0) j.push("pelanggaran");
+  if (maks > 0 && (b.pelanggaran || 0) >= maks) j.push("batas");
+  if (kerja && b.lokasi_ok === false) j.push("luar");
+  if (kerja && ["senyap", "putus"].includes(mnStatusAktivitas(b).k)) j.push("putus");
+  return j;
+}
+
+// Isi <select> hanya bila isinya berubah, supaya dropdown yang sedang dibuka tidak menutup sendiri.
+function mnIsiSelect(sel, html, nilai) {
+  if (!sel) return;
+  if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }
+  sel.value = nilai;
+}
+
+async function mnMuatDaftarUjian() {
   await muatMapel();
   const { data, error } = await sb.from("ujian")
     .select("id,judul,jenis_ujian,mapel_id,waktu_mulai,waktu_selesai,aktif,durasi_menit")
     .order("waktu_mulai", { ascending: false }).limit(300);
   if (error) throw error;
   MN.ujian = data || [];
+}
 
-  if (!MN.ujian.length) {
-    konten().innerHTML = kosong("Belum ada ujian", "Belum ada ujian yang bisa dipantau.");
-    return;
-  }
-  if (!MN.ujian.some((u) => u.id === MN.ujianId)) {
-    const kini = sekarangMs();
-    const berjalan = MN.ujian.find((u) => new Date(u.waktu_mulai).getTime() <= kini && kini <= new Date(u.waktu_selesai).getTime());
-    MN.ujianId = (berjalan || MN.ujian[0]).id;
-    MN.kelas = "";
-  }
+async function rMonitor() {
+  await muatMapel();
 
   konten().innerHTML = `
     <div class="alat mn-alat">
       <div class="alat-kiri">
-        <select class="pilih" id="mn-ujian" aria-label="Pilih ujian">
-          ${MN.ujian.map((u) => `<option value="${u.id}" ${u.id === MN.ujianId ? "selected" : ""}>${u.jenis_ujian ? esc(u.jenis_ujian) + " · " : ""}${esc(u.judul)} · ${esc(namaMapel(u.mapel_id))} · ${esc(mnWaktu(u.waktu_mulai))}</option>`).join("")}
-        </select>
+        <select class="pilih" id="mn-ujian" aria-label="Filter ujian"></select>
         <select class="pilih" id="mn-kelas" aria-label="Filter kelas"></select>
-        <select class="pilih" id="mn-status" aria-label="Filter status">
-          <option value="">Semua status</option>
-          <option value="mengerjakan">Sedang mengerjakan</option>
-          <option value="bermasalah">Perlu perhatian</option>
-          <option value="selesai">Selesai</option>
-          <option value="belum">Belum mulai</option>
+        <select class="pilih" id="mn-jenis" aria-label="Filter jenis masalah">
+          <option value="">Semua yang bermasalah</option>
+          <option value="pelanggaran">Ada pelanggaran</option>
+          <option value="batas">Mencapai batas pelanggaran</option>
+          <option value="putus">Senyap / terputus</option>
+          <option value="luar">Di luar area</option>
         </select>
         <input class="input" id="mn-cari" type="search" placeholder="Cari nama / NISN" aria-label="Cari siswa">
       </div>
@@ -100,14 +120,17 @@ async function rMonitor() {
     </div>
     <div id="mn-isi"><p class="memuat">Memuat...</p></div>`;
 
-  $("#mn-ujian").onchange = (e) => { MN.ujianId = e.target.value; MN.kelas = ""; MN.pilih = new Set(); mnMuat(); };
+  $("#mn-ujian").onchange = (e) => { MN.ujianId = e.target.value; MN.kelas = ""; mnGambar(); };
   $("#mn-kelas").onchange = (e) => { MN.kelas = e.target.value; mnGambar(); };
-  $("#mn-status").onchange = (e) => { MN.status = e.target.value; mnGambar(); };
+  $("#mn-jenis").onchange = (e) => { MN.jenis = e.target.value; mnGambar(); };
   $("#mn-cari").oninput = (e) => { MN.cari = e.target.value; mnGambar(); };
   $("#mn-jeda").onchange = (e) => { MN.jeda = Number(e.target.value); mnJadwal(); };
   $("#mn-segar").onclick = () => mnMuat();
-  $("#mn-cetak").onclick = () => lpDialog();
-  $("#mn-status").value = MN.status;
+  $("#mn-cetak").onclick = async () => {
+    try { await mnMuatDaftarUjian(); } catch (e) { return toast("Gagal memuat daftar ujian: " + (e.message || e), "error"); }
+    lpDialog();
+  };
+  $("#mn-jenis").value = MN.jenis;
   $("#mn-cari").value = MN.cari;
   $("#mn-jeda").value = String(MN.jeda);
 
@@ -134,21 +157,16 @@ async function mnMuat(senyap = false) {
   if (MN.memuat) return;
   MN.memuat = true;
   const isi = $("#mn-isi");
-  if (isi && !senyap) isi.innerHTML = '<p class="memuat">Memuat...</p>';
+  if (isi && !senyap && !MN.data) isi.innerHTML = '<p class="memuat">Memuat...</p>';
   try {
-    const { data, error } = await sb.rpc("monitor_ujian", { p_ujian_id: MN.ujianId });
+    const { data, error } = await sb.rpc("monitor_berjalan");
     if (error) {
       const hilang = error.code === "PGRST202" || /could not find the function/i.test(error.message || "");
-      throw new Error(hilang ? "Fungsi monitor belum terpasang. Jalankan 22_anti_curang_monitor.sql di Supabase." : error.message);
+      throw new Error(hilang ? "Fungsi monitor belum terpasang. Jalankan 32_monitor_berjalan_reset_admin.sql di Supabase." : error.message);
     }
     MN.data = data;
     MN.t0 = performance.now();
-    const kls = [...new Set((data.baris || []).map((b) => b.kelas))].sort(urut);
-    const sel = $("#mn-kelas");
-    if (sel) {
-      sel.innerHTML = `<option value="">Semua kelas</option>` +
-        kls.map((k) => `<option value="${esc(k)}" ${MN.kelas === k ? "selected" : ""}>${esc(k)}</option>`).join("");
-    }
+    if (MN.ujianId && !(data.ujian || []).some((u) => u.id === MN.ujianId)) { MN.ujianId = ""; MN.kelas = ""; }
     mnGambar();
   } catch (e) {
     if (isi && !senyap) isi.innerHTML = `<div class="galat-blok"><b>Gagal memuat monitor.</b><br>${esc(e.message || e)}</div>`;
@@ -157,75 +175,102 @@ async function mnMuat(senyap = false) {
   }
 }
 
-function mnPerluPerhatian(b, maks) {
-  const akt = mnStatusAktivitas(b).k;
-  return b.status === "mengerjakan" && (b.pelanggaran > 0 || b.lokasi_ok === false || akt === "putus" || akt === "senyap")
-    || (b.pelanggaran >= maks && maks > 0);
-}
-
 function mnGambar() {
   const isi = $("#mn-isi");
   const D = MN.data;
   if (!isi || !D) return;
   const ac = D.anticurang || {};
   const maks = ac.maks || 0;
+  const daftarUjian = D.ujian || [];
   const semua = D.baris || [];
-  const c = norm(MN.cari);
+  const UJ = new Map(daftarUjian.map((u) => [u.id, u]));
 
+  // --- isi dropdown ujian & kelas ---
+  mnIsiSelect($("#mn-ujian"),
+    `<option value="">Semua ujian berjalan (${daftarUjian.length})</option>` +
+    daftarUjian.map((u) => `<option value="${u.id}">${u.jenis_ujian ? esc(u.jenis_ujian) + " · " : ""}${esc(namaMapel(u.mapel_id))} · ${esc(u.judul)}</option>`).join(""),
+    MN.ujianId);
+  const kls = [...new Set(semua.filter((b) => !MN.ujianId || b.ujian_id === MN.ujianId).map((b) => b.kelas))].sort(urut);
+  if (MN.kelas && !kls.includes(MN.kelas)) MN.kelas = "";
+  mnIsiSelect($("#mn-kelas"),
+    `<option value="">Semua kelas</option>` + kls.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join(""),
+    MN.kelas);
+
+  if (!daftarUjian.length) {
+    isi.innerHTML = kosong("Tidak ada ujian yang sedang berjalan",
+      "Monitor menampilkan ujian yang berstatus aktif dan jam sekarang berada di antara waktu mulai dan selesai. Halaman ini diperbarui otomatis. Untuk ujian yang sudah lewat, gunakan Cetak laporan.");
+    return;
+  }
+
+  // --- lingkup ujian terpilih (untuk kartu statistik) ---
+  const lingkupUjian = MN.ujianId ? daftarUjian.filter((u) => u.id === MN.ujianId) : daftarUjian;
+  const jml = (k) => lingkupUjian.reduce((a, u) => a + (u[k] || 0), 0);
+  const barisLingkup = semua.filter((b) => !MN.ujianId || b.ujian_id === MN.ujianId);
+  const nPelanggar = MN.ujianId ? (lingkupUjian[0] ? lingkupUjian[0].bermasalah : 0) : (D.total_bermasalah || 0);
+  const nLuar = barisLingkup.filter((b) => mnJenis(b, maks).includes("luar")).length;
+  const nPutus = barisLingkup.filter((b) => mnJenis(b, maks).includes("putus")).length;
+
+  // --- daftar tampil: hanya yang bermasalah, lalu filter ---
+  const c = norm(MN.cari);
   let daftar = semua.filter((b) =>
+    (!MN.ujianId || b.ujian_id === MN.ujianId) &&
     (!MN.kelas || b.kelas === MN.kelas) &&
-    (!MN.status || (MN.status === "bermasalah" ? mnPerluPerhatian(b, maks) : b.status === MN.status)) &&
+    (!MN.jenis || mnJenis(b, maks).includes(MN.jenis)) &&
     (!c || norm(b.nama).includes(c) || norm(b.nisn).includes(c)));
 
-  const rank = { mengerjakan: 0, belum: 1, selesai: 2 };
+  const rank = (b) => (mnJenis(b, maks).includes("batas") ? 0 : 1);
   daftar = daftar.sort((a, b) =>
-    (rank[a.status] - rank[b.status]) ||
-    (mnPerluPerhatian(b, maks) - mnPerluPerhatian(a, maks)) ||
-    (b.pelanggaran - a.pelanggaran) ||
+    (rank(a) - rank(b)) ||
+    ((b.pelanggaran || 0) - (a.pelanggaran || 0)) ||
+    (mnJenis(b, maks).includes("putus") - mnJenis(a, maks).includes("putus")) ||
     urut(a.kelas, b.kelas) || urut(a.nama, b.nama));
 
-  // Reset massal: hanya siswa yang punya pelanggaran. Buang pilihan yang sudah tidak relevan.
-  const bisaReset = daftar.filter((b) => (b.pelanggaran || 0) > 0);
-  const idAdaPel = new Set(semua.filter((b) => (b.pelanggaran || 0) > 0).map((b) => b.siswa_id));
-  MN.pilih.forEach((id) => { if (!idAdaPel.has(id)) MN.pilih.delete(id); });
-  const adaPilih = !!ac.aktif && bisaReset.length > 0;
+  // --- reset (khusus admin) ---
+  const bolehReset = mnAdmin() && !!ac.aktif;
+  const bisaReset = bolehReset ? daftar.filter((b) => (b.pelanggaran || 0) > 0) : [];
+  const kunciAdaPel = new Set(semua.filter((b) => (b.pelanggaran || 0) > 0).map(mnKunci));
+  MN.pilih.forEach((k) => { if (!kunciAdaPel.has(k)) MN.pilih.delete(k); });
+  const adaPilih = bisaReset.length > 0;
 
-  const hit = (st) => semua.filter((b) => b.status === st).length;
-  const nKerja = hit("mengerjakan"), nSelesai = hit("selesai"), nBelum = hit("belum");
-  const nMasalah = semua.filter((b) => b.pelanggaran > 0).length;
-  const nLuar = semua.filter((b) => b.status === "mengerjakan" && b.lokasi_ok === false).length;
-  const nPutus = semua.filter((b) => ["senyap", "putus"].includes(mnStatusAktivitas(b).k)).length;
   const kartu = (ikon, angka, label, warna = "") =>
     `<div class="mn-kartu ${warna}"><span class="mn-ikon" aria-hidden="true">${ikon}</span><div><div class="mn-angka">${angka}</div><div class="mn-label">${label}</div></div></div>`;
-
-  const total = D.total_soal || 0;
   const kini = mnEpochSekarang();
 
+  const chips = daftarUjian.length > 1
+    ? `<div class="mn-chip-bar" style="display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 .8rem">${daftarUjian.map((u) =>
+        `<button type="button" class="btn btn-kecil ${MN.ujianId === u.id ? "btn-primary" : ""}" data-ujian="${u.id}">${esc(namaMapel(u.mapel_id))} · ${esc(u.judul)} <small>(${u.mengerjakan} mengerjakan · ${u.bermasalah} bermasalah)</small></button>`).join("")}</div>`
+    : "";
+
   isi.innerHTML = `
-    ${ac.aktif ? "" : `<div class="catatan">Anti curang sedang <b>nonaktif</b> (atau belum diatur). Status & progres tetap tampil, tetapi pelanggaran, lokasi, dan aktivitas tidak dicatat. Atur di menu Pengaturan (khusus admin).</div>`}
+    ${ac.aktif ? "" : `<div class="catatan">Anti curang sedang <b>nonaktif</b> (atau belum diatur). Pelanggaran dan lokasi tidak dicatat; hanya siswa yang senyap/terputus yang akan muncul di sini. Atur di menu Pengaturan (khusus admin).</div>`}
     <div class="mn-stat">
-      ${kartu("👥", semua.length, "Peserta")}
-      ${kartu("✍️", nKerja, "Mengerjakan", "warn")}
-      ${kartu("✅", nSelesai, "Selesai", "ok")}
-      ${kartu("⏳", nBelum, "Belum mulai", "abu")}
-      ${ac.aktif ? kartu("⚠️", nMasalah, "Ada pelanggaran", nMasalah ? "off" : "ok") : ""}
+      ${kartu("📚", lingkupUjian.length, "Ujian berjalan")}
+      ${kartu("👥", jml("peserta"), "Peserta")}
+      ${kartu("✍️", jml("mengerjakan"), "Mengerjakan", "warn")}
+      ${kartu("✅", jml("selesai"), "Selesai", "ok")}
+      ${kartu("⏳", jml("belum"), "Belum mulai", "abu")}
+      ${kartu("⚠️", nPelanggar, "Bermasalah", nPelanggar ? "off" : "ok")}
       ${ac.aktif && ac.wajib_gps ? kartu("📍", nLuar, "Di luar area", nLuar ? "off" : "ok") : ""}
       ${kartu("📶", nPutus, "Senyap / terputus", nPutus ? "warn" : "ok")}
     </div>
-    <p class="ket mn-ket">Diperbarui ${esc(mnJam(D.server_epoch))} WITA${MN.jeda ? ` · otomatis tiap ${MN.jeda} detik` : " · manual"}. Status &ldquo;Aktif&rdquo; berarti ada laporan dari perangkat siswa dalam ±${(ac.interval || 45) * 2} detik terakhir.</p>
+    ${chips}
+    <p class="ket mn-ket">Diperbarui ${esc(mnJam(D.server_epoch))} WITA${MN.jeda ? ` · otomatis tiap ${MN.jeda} detik` : " · manual"}. Hanya siswa yang <b>melanggar, di luar area, atau senyap/terputus</b> yang ditampilkan; siswa lain cukup terhitung di kartu. Status &ldquo;Aktif&rdquo; berarti ada laporan dari perangkat siswa dalam ±${(ac.interval || 45) * 2} detik terakhir.${mnAdmin() ? "" : " Reset pelanggaran hanya dapat dilakukan oleh admin."}</p>
+    ${D.terpotong ? `<div class="catatan">Ada ${D.total_bermasalah} siswa bermasalah; yang ditampilkan dibatasi 500 dengan pelanggaran terbanyak lebih dulu. Persempit dengan filter ujian atau kelas.</div>` : ""}
     ${adaPilih ? `<div class="mn-massal">
       <label class="mn-massal-semua"><input type="checkbox" id="mn-pilih-semua"> Pilih semua yang ada pelanggaran (<span id="mn-n-bisa">${bisaReset.length}</span>)</label>
       <button class="btn btn-kecil btn-danger" type="button" id="mn-reset-massal">Reset pelanggaran terpilih (<span id="mn-n-pilih">0</span>)</button>
     </div>` : ""}
     ${daftar.length ? `<div class="tabel-bungkus mn-tabel"><table class="resp"><thead><tr>
-      ${adaPilih ? '<th class="mn-cek"></th>' : ""}<th>No</th><th>Siswa</th><th>Kelas</th><th>Status / Progres</th><th>Aktivitas</th><th>Perangkat</th>
+      ${adaPilih ? '<th class="mn-cek"></th>' : ""}<th>No</th><th>Siswa</th><th>Kelas</th>${daftarUjian.length > 1 && !MN.ujianId ? "<th>Ujian</th>" : ""}<th>Status / Progres</th><th>Aktivitas</th><th>Perangkat</th>
       ${ac.wajib_gps ? "<th>Lokasi</th>" : ""}<th>Pelanggaran</th><th></th></tr></thead><tbody>
       ${daftar.map((b, i) => {
+        const u = UJ.get(b.ujian_id) || {};
+        const total = u.total_soal || 0;
         const akt = mnStatusAktivitas(b);
         const kerja = b.status === "mengerjakan";
         const t = Math.min(b.terjawab || 0, total);
         const p = total ? Math.round((t / total) * 100) : 0;
-        const bat = kerja && b.mulai_pada ? Math.min(new Date(b.mulai_pada).getTime() / 1000 + (D.durasi_menit || 0) * 60, new Date(D.waktu_selesai).getTime() / 1000) : 0;
+        const bat = kerja && b.mulai_pada ? Math.min(new Date(b.mulai_pada).getTime() / 1000 + (u.durasi_menit || 0) * 60, new Date(u.waktu_selesai).getTime() / 1000) : 0;
         const sisaMnt = kerja && bat ? Math.max(0, Math.round((bat - kini) / 60)) : null;
         const stBadge = b.status === "selesai" ? '<span class="badge ok">Selesai</span>'
           : kerja ? '<span class="badge warn">Mengerjakan</span>' : '<span class="badge off">Belum</span>';
@@ -234,88 +279,101 @@ function mnGambar() {
         let lok = "-";
         if (b.lokasi_ok === true) lok = `<span class="badge ok">Di area</span>${b.jarak_m != null ? `<small>${Math.round(b.jarak_m)} m</small>` : ""}`;
         else if (b.lokasi_ok === false) lok = `<span class="badge off">Di luar area</span>${b.jarak_m != null ? `<small>${Math.round(b.jarak_m)} m</small>` : ""}`;
-        return `<tr class="${mnPerluPerhatian(b, maks) ? "mn-baris-masalah" : ""}">
-          ${adaPilih ? `<td data-label="Pilih" class="mn-cek">${pel > 0 ? `<input type="checkbox" data-pilih="${b.siswa_id}" aria-label="Pilih ${esc(b.nama)}"${MN.pilih.has(b.siswa_id) ? " checked" : ""}>` : ""}</td>` : ""}
+        const kunci = mnKunci(b);
+        return `<tr class="${mnJenis(b, maks).includes("batas") ? "mn-baris-masalah" : ""}">
+          ${adaPilih ? `<td data-label="Pilih" class="mn-cek">${pel > 0 ? `<input type="checkbox" data-pilih="${esc(kunci)}" aria-label="Pilih ${esc(b.nama)}"${MN.pilih.has(kunci) ? " checked" : ""}>` : ""}</td>` : ""}
           <td data-label="No" class="angka">${i + 1}</td>
           <td data-label="Siswa"><b>${esc(b.nama)}</b><small class="mono">${esc(b.nisn)}</small></td>
           <td data-label="Kelas">${esc(b.kelas)}</td>
+          ${daftarUjian.length > 1 && !MN.ujianId ? `<td data-label="Ujian">${esc(namaMapel(u.mapel_id))}<small>${esc(u.judul || "")}</small></td>` : ""}
           <td data-label="Status">${stBadge}${kerja ? `<div class="hp-mini"><div class="hp-bar"><i class="m" style="width:${p}%"></i></div><small>${t}/${total} soal · ${p}%${sisaMnt != null ? ` · sisa ~${sisaMnt} mnt` : ""}</small></div>` : ""}</td>
           <td data-label="Aktivitas">${kerja ? `<span class="mn-titik ${akt.k}"></span>${esc(akt.teks)}` : "-"}</td>
           <td data-label="Perangkat">${b.info ? `${esc(b.info)}${b.layar ? `<small>${b.layar === "penuh" ? "Layar penuh" : "Layar biasa"}</small>` : ""}` : "-"}</td>
           ${ac.wajib_gps ? `<td data-label="Lokasi">${lok}</td>` : ""}
           <td data-label="Pelanggaran"><span class="badge ${pelKelas}">${pel}${maks ? ` / ${maks}` : ""}</span></td>
           <td class="aksi">
-            <button class="btn btn-kecil" data-rinci="${b.siswa_id}" data-nama="${esc(b.nama)}">Rincian</button>
-            ${pel > 0 ? `<button class="btn btn-kecil" data-reset="${b.siswa_id}" data-nama="${esc(b.nama)}">Reset</button>` : ""}
+            <button class="btn btn-kecil" data-rinci="${esc(kunci)}" data-nama="${esc(b.nama)}">Rincian</button>
+            ${bolehReset && pel > 0 ? `<button class="btn btn-kecil" data-reset="${esc(kunci)}" data-nama="${esc(b.nama)}">Reset</button>` : ""}
           </td></tr>`;
       }).join("")}
       </tbody></table></div>`
-      : kosong("Tidak ada data", "Ubah filter, atau pastikan ujian ini sudah ditujukan ke kelas peserta.")}`;
+      : kosong(semua.length ? "Tidak ada yang cocok" : "Tidak ada siswa yang melanggar",
+          semua.length ? "Ubah filter atau kata pencarian." : "Saat ini semua peserta aman: tidak ada pelanggaran, di luar area, maupun yang terputus.")}`;
 
-  isi.querySelectorAll("[data-rinci]").forEach((b) => { b.onclick = () => mnRincian(b.dataset.rinci, b.dataset.nama); });
-  isi.querySelectorAll("[data-reset]").forEach((b) => { b.onclick = () => mnReset(b.dataset.reset, b.dataset.nama); });
+  const pecah = (k) => { const [u, s] = k.split("|"); return { u, s }; };
+  isi.querySelectorAll("[data-ujian]").forEach((b) => {
+    b.onclick = () => {
+      MN.ujianId = MN.ujianId === b.dataset.ujian ? "" : b.dataset.ujian;
+      MN.kelas = "";
+      mnGambar();
+    };
+  });
+  isi.querySelectorAll("[data-rinci]").forEach((b) => { const { u, s } = pecah(b.dataset.rinci); b.onclick = () => mnRincian(u, s, b.dataset.nama); });
+  isi.querySelectorAll("[data-reset]").forEach((b) => { const { u, s } = pecah(b.dataset.reset); b.onclick = () => mnReset(u, s, b.dataset.nama); });
 
-  // --- reset massal ---
-  const idBisa = bisaReset.map((b) => b.siswa_id);
+  // --- reset massal (admin) ---
+  const kunciBisa = bisaReset.map(mnKunci);
   const perbaruiPilih = () => {
-    const n = idBisa.filter((id) => MN.pilih.has(id)).length;
+    const n = kunciBisa.filter((k) => MN.pilih.has(k)).length;
     const tn = $("#mn-n-pilih"); if (tn) tn.textContent = String(n);
     const tb = $("#mn-reset-massal"); if (tb) tb.disabled = n === 0;
     const ts = $("#mn-pilih-semua");
-    if (ts) { ts.checked = n > 0 && n === idBisa.length; ts.indeterminate = n > 0 && n < idBisa.length; }
+    if (ts) { ts.checked = n > 0 && n === kunciBisa.length; ts.indeterminate = n > 0 && n < kunciBisa.length; }
   };
-  isi.querySelectorAll("[data-pilih]").forEach((c) => {
-    c.onchange = () => { if (c.checked) MN.pilih.add(c.dataset.pilih); else MN.pilih.delete(c.dataset.pilih); perbaruiPilih(); };
+  isi.querySelectorAll("[data-pilih]").forEach((cb) => {
+    cb.onchange = () => { if (cb.checked) MN.pilih.add(cb.dataset.pilih); else MN.pilih.delete(cb.dataset.pilih); perbaruiPilih(); };
   });
   const cekSemua = $("#mn-pilih-semua");
   if (cekSemua) cekSemua.onchange = () => {
-    idBisa.forEach((id) => { if (cekSemua.checked) MN.pilih.add(id); else MN.pilih.delete(id); });
-    isi.querySelectorAll("[data-pilih]").forEach((c) => { c.checked = cekSemua.checked; });
+    kunciBisa.forEach((k) => { if (cekSemua.checked) MN.pilih.add(k); else MN.pilih.delete(k); });
+    isi.querySelectorAll("[data-pilih]").forEach((cb) => { cb.checked = cekSemua.checked; });
     perbaruiPilih();
   };
   const tombolMassal = $("#mn-reset-massal");
-  if (tombolMassal) tombolMassal.onclick = () => mnResetMassal(idBisa.filter((id) => MN.pilih.has(id)), semua);
+  if (tombolMassal) tombolMassal.onclick = () => mnResetMassal(kunciBisa.filter((k) => MN.pilih.has(k)), semua);
   perbaruiPilih();
 }
 
-// Reset pelanggaran banyak siswa sekaligus (memakai fungsi reset satuan, beberapa permintaan paralel).
-async function mnResetMassal(ids, semua) {
-  if (!ids.length) return;
-  const nama = (id) => ((semua.find((b) => b.siswa_id === id) || {}).nama) || id;
-  const contoh = ids.slice(0, 5).map((id) => esc(nama(id))).join(", ") + (ids.length > 5 ? `, dan ${ids.length - 5} lainnya` : "");
+// Reset pelanggaran banyak siswa sekaligus (khusus admin; memakai fungsi reset satuan, beberapa permintaan paralel).
+async function mnResetMassal(kunciList, semua) {
+  if (!mnAdmin()) return toast("Hanya admin yang dapat mereset pelanggaran.", "error");
+  if (!kunciList.length) return;
+  const nama = (k) => ((semua.find((b) => mnKunci(b) === k) || {}).nama) || k;
+  const contoh = kunciList.slice(0, 5).map((k) => esc(nama(k))).join(", ") + (kunciList.length > 5 ? `, dan ${kunciList.length - 5} lainnya` : "");
   const ya = await konfirmasi(
-    `Reset hitungan pelanggaran <b>${ids.length} siswa</b> menjadi 0?<br><small>${contoh}</small><br><br>Riwayat kejadian tetap tersimpan, dan pengawas yang mereset tercatat.`,
-    { ya: `Ya, reset ${ids.length} siswa`, bahaya: true, judul: "Reset massal pelanggaran" });
+    `Reset hitungan pelanggaran <b>${kunciList.length} siswa</b> menjadi 0?<br><small>${contoh}</small><br><br>Riwayat kejadian tetap tersimpan, dan admin yang mereset tercatat.`,
+    { ya: `Ya, reset ${kunciList.length} siswa`, bahaya: true, judul: "Reset massal pelanggaran" });
   if (!ya) return;
   const tombol = $("#mn-reset-massal");
   if (tombol) { tombol.disabled = true; tombol.textContent = "Mereset..."; }
-  const ujianId = MN.ujianId;
   let ok = 0; const gagal = [];
-  await antre(ids, 4, async (id) => {
+  await antre(kunciList, 4, async (k) => {
+    const [ujianId, siswaId] = k.split("|");
     try {
-      const { error } = await sb.rpc("reset_pelanggaran_ujian", { p_ujian_id: ujianId, p_siswa_id: id });
+      const { error } = await sb.rpc("reset_pelanggaran_ujian", { p_ujian_id: ujianId, p_siswa_id: siswaId });
       if (error) throw error;
-      ok++; MN.pilih.delete(id);
-    } catch (e) { gagal.push({ id, pesan: (e && e.message) || String(e) }); }
+      ok++; MN.pilih.delete(k);
+    } catch (e) { gagal.push({ k, pesan: (e && e.message) || String(e) }); }
   });
   if (!gagal.length) toast(`Pelanggaran ${ok} siswa direset.`, "ok");
   else toast(`${ok} siswa berhasil direset, ${gagal.length} gagal: ${gagal[0].pesan}`, "error");
-  mnMuat(true).catch(() => {}).then(() => { if (ujianId === MN.ujianId) mnGambar(); });
+  mnMuat(true).catch(() => {});
 }
 
-async function mnReset(siswaId, nama) {
-  const ya = await konfirmasi(`Reset hitungan pelanggaran <b>${esc(nama)}</b> menjadi 0? Riwayat kejadian tetap tersimpan, dan pengawas yang mereset tercatat.`, { ya: "Ya, reset" });
+async function mnReset(ujianId, siswaId, nama) {
+  if (!mnAdmin()) return toast("Hanya admin yang dapat mereset pelanggaran.", "error");
+  const ya = await konfirmasi(`Reset hitungan pelanggaran <b>${esc(nama)}</b> menjadi 0? Riwayat kejadian tetap tersimpan, dan admin yang mereset tercatat.`, { ya: "Ya, reset" });
   if (!ya) return;
-  const { error } = await sb.rpc("reset_pelanggaran_ujian", { p_ujian_id: MN.ujianId, p_siswa_id: siswaId });
+  const { error } = await sb.rpc("reset_pelanggaran_ujian", { p_ujian_id: ujianId, p_siswa_id: siswaId });
   if (error) { toast(error.message, "error"); return; }
   toast("Pelanggaran direset.", "ok");
   mnMuat(true).catch(() => {});
 }
 
-async function mnRincian(siswaId, nama) {
+async function mnRincian(ujianId, siswaId, nama) {
   const m = tampilModal(`Rincian: ${nama}`, '<p class="memuat">Memuat...</p>', { lebar: "sedang", aksi: [{ label: "Tutup", kelas: "btn-primary" }] });
   try {
-    const { data, error } = await sb.rpc("monitor_log_siswa", { p_ujian_id: MN.ujianId, p_siswa_id: siswaId });
+    const { data, error } = await sb.rpc("monitor_log_siswa", { p_ujian_id: ujianId, p_siswa_id: siswaId });
     if (error) throw error;
     if (!data || !data.ada) { m.body.innerHTML = '<p class="ket">Belum ada data pemantauan untuk siswa ini.</p>'; return; }
     const log = (data.log || []).slice().reverse();
