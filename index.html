@@ -3,154 +3,303 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a1f4f">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="EXAM MAPPAGURU">
-<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.PWA_WAJIB = true;</script>
-<script src="pwa.js"></script>
-<title>EXAM MAPPAGURU</title>
+<title>Pasang Aplikasi Ujian – Mappaguru Exam</title>
+<meta name="description" content="Pasang Mappaguru Exam di HP kamu. Sekali pasang, ujian terbuka dengan satu ketukan dari layar utama.">
+<meta name="theme-color" content="#1e40af">
+<!-- Taruh file ini satu folder dengan index.html, manifest.json, sw.js, dan logo.png agar tombol Instal bisa bekerja langsung. -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --biru:#1e40af; --biru-gelap:#17306f; --tinta:#14213d; --redup:#45536f;
+  --kertas:#f4f7fc; --putih:#ffffff; --garis:#d3dcef; --pensil:#fbbf24; --hijau:#146c43;
+  --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);font-size:1rem;line-height:1.6;color:var(--tinta);background:var(--kertas);
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+img{max-width:100%}
+.wrap{width:min(1040px,100% - 40px);margin-inline:auto}
+:focus-visible{outline:3px solid var(--biru);outline-offset:3px;border-radius:6px}
+.hero :focus-visible{outline-color:var(--pensil)}
+
+/* ---------- hero ---------- */
+.hero{background:var(--biru);color:#fff;padding:calc(28px + env(safe-area-inset-top,0px)) 0 56px}
+.hero-grid{display:grid;gap:36px;align-items:center}
+.merek{display:flex;align-items:center;gap:12px;font-weight:700;font-size:1.05rem;margin-bottom:28px}
+.logo{position:relative;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#fff;color:var(--biru);font-weight:800;overflow:hidden}
+.logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.logo.ada b{display:none}
+h1{margin:0 0 16px;font-size:clamp(2rem,7.4vw,3.3rem);line-height:1.08;font-weight:800;letter-spacing:-.025em}
+.lead{margin:0 0 26px;font-size:1.1rem;max-width:34ch;color:#dbe5ff}
+.peringatan{margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#fff3cd;color:#4a3300;font-size:.95rem;max-width:44ch}
+.peringatan[hidden]{display:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:0 30px;border:0;border-radius:16px;
+  background:var(--pensil);color:var(--tinta);font:800 1.1rem/1 var(--font);text-decoration:none;cursor:pointer;
+  box-shadow:0 5px 0 #b98300;transition:transform .12s,box-shadow .12s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #b98300}
+.btn svg{width:22px;height:22px;flex:none}
+.status{min-height:1.6em;margin:16px 0 4px;font-size:.95rem;color:#fff}
+.status.ok{font-weight:700}
+.tautan{color:#dbe5ff;font-size:.95rem}
+.tautan:hover{color:#fff}
+
+/* ---------- HP ---------- */
+.hp-wadah{justify-self:center;text-align:center}
+.hp{width:208px;margin:0 auto;background:#0b1530;border-radius:36px;padding:9px;box-shadow:0 26px 40px -20px rgba(0,0,0,.55)}
+.layar{background:#eaf0ff;border-radius:28px;aspect-ratio:9/17;padding:12px 12px 16px;overflow:hidden}
+.bar{display:flex;justify-content:space-between;padding:0 4px 14px;font-size:10px;font-weight:800;color:var(--redup)}
+.grid-app{display:grid;grid-template-columns:repeat(4,1fr);gap:15px 8px}
+.app{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.ikon{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:24%;background:#cbd7f3;font-style:normal}
+.app small{display:block;width:68%;height:5px;border-radius:3px;background:#cbd7f3}
+.app.kita .ikon{background:var(--biru);color:#fff;font-weight:800;font-size:1.15rem;box-shadow:0 0 0 3px var(--pensil);overflow:hidden}
+.app.kita .ikon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.app.kita .ikon.ada b{display:none}
+.app.kita span{font-size:8px;font-weight:800;line-height:1.1;text-align:center;color:var(--tinta)}
+.app.kita.pop .ikon{animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+.keterangan-hp{margin:16px auto 0;max-width:24ch;font-size:.92rem;color:#dbe5ff}
+
+/* ---------- isi ---------- */
+.bagian{padding:52px 0 8px}
+h2{margin:0 0 8px;font-size:1.5rem;line-height:1.2;font-weight:800;letter-spacing:-.015em}
+.pengantar{margin:0 0 24px;color:var(--redup);max-width:60ch}
+.tab{display:inline-flex;padding:5px;border-radius:14px;background:#e3eaf8;margin-bottom:22px}
+.tab button{min-height:44px;padding:0 24px;border:0;border-radius:10px;background:transparent;color:var(--redup);font:700 1rem var(--font);cursor:pointer}
+.tab button[aria-selected="true"]{background:#fff;color:var(--biru);box-shadow:0 1px 3px rgba(20,33,61,.18)}
+.langkah{counter-reset:l;list-style:none;margin:0;padding:0;display:grid;gap:14px;max-width:640px}
+.langkah[hidden]{display:none}
+.langkah li{counter-increment:l;position:relative;padding:2px 0 2px 56px;min-height:42px}
+.langkah li::before{content:counter(l);position:absolute;left:0;top:0;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;
+  background:var(--biru);color:#fff;font-weight:800}
+.langkah strong{display:block}
+.langkah span{color:var(--redup)}
+.catatan{margin:22px 0 0;max-width:640px;padding:14px 16px;border-left:4px solid var(--pensil);background:#fff;border-radius:0 12px 12px 0;color:var(--redup);font-size:.95rem}
+
+.cek{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.cek li{display:grid;grid-template-columns:30px 1fr;gap:12px}
+.cek svg{width:30px;height:30px;color:var(--hijau)}
+.cek strong{display:block}
+.cek span{color:var(--redup)}
+
+.qr-kartu{display:grid;gap:22px;align-items:center;background:#fff;border:1px solid var(--garis);border-radius:20px;padding:24px}
+.qr-kartu svg.qr{width:176px;height:176px;justify-self:center;background:#fff}
+.alamat{display:block;margin:10px 0 14px;font-weight:700;word-break:break-all;color:var(--biru)}
+.btn-kecil{min-height:44px;padding:0 20px;border:2px solid var(--biru);border-radius:12px;background:#fff;color:var(--biru);font:700 .95rem var(--font);cursor:pointer}
+.btn-kecil:hover{background:#eef2ff}
+.btn-kecil:disabled{opacity:.6;cursor:default}
+footer{margin-top:56px;padding:26px 0 34px;border-top:1px solid var(--garis);color:var(--redup);font-size:.92rem}
+footer p{margin:0}
+
+@media (min-width:760px){
+  .hero{padding-bottom:72px}
+  .hero-grid{grid-template-columns:1.25fr .75fr;gap:56px}
+  .hp{width:250px}
+  .dua-kolom{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start}
+  .qr-kartu{grid-template-columns:auto 1fr;gap:34px;padding:28px 32px}
+  .bagian{padding-top:64px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .btn{transition:none}
+  .app.kita.pop .ikon{animation:none}
+}
+</style>
 </head>
-<body class="halaman-masuk">
-<main class="masuk">
-  <section class="papan-tulis">
-    <div class="atas-login">
-      <div class="merek-login">
-        <span class="logo"><img src="icon-192.png" alt="" width="42" height="42"></span>
-        <div>EXAM MAPPAGURU<small id="sekolah-kecil"></small></div>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="merek"><span class="logo"><b>M</b><img src="logo.png" alt="" onload="this.parentNode.classList.add('ada')" onerror="this.remove()"></span>Mappaguru Exam</div>
+      <h1>Pasang aplikasi ujian di HP kamu</h1>
+      <p class="lead">Cukup sekali. Setelah itu ujian terbuka dengan satu ketukan dari layar utama.</p>
+
+      <p id="peringatan" class="peringatan" hidden>Kamu membuka halaman ini dari dalam aplikasi lain (misalnya WhatsApp atau Instagram). Buka lewat Chrome atau Safari agar bisa dipasang.</p>
+
+      <a id="btn" class="btn" href="#cara">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span id="btn-teks">Instal Aplikasi</span>
+      </a>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <a class="tautan" href="https://exam.mappaguruonline.my.id/">Buka tanpa memasang</a>
+    </div>
+
+    <div class="hp-wadah">
+      <div class="hp" aria-hidden="true">
+        <div class="layar">
+          <div class="bar"><span>09:41</span><span>100%</span></div>
+          <div class="grid-app"><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app kita" id="ikon-kita"><i class="ikon"><b>M</b><img src="logo.png" alt="" onload="this.parentNode.classList.add('ada')" onerror="this.remove()"></i><span>EXAM Mappaguru</span></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div><div class="app"><i class="ikon"></i><small></small></div></div>
+        </div>
       </div>
-      <div class="jam"><b id="jam-waktu">--.--</b><span id="jam-tanggal"></span></div>
+      <p class="keterangan-hp">Ikon EXAM Mappaguru muncul di layar utama HP kamu.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="cara" class="wrap bagian">
+    <h2>Cara memasang</h2>
+    <p class="pengantar">Pilih jenis HP kamu. Kalau tombol Instal di atas tidak muncul, ikuti langkah ini.</p>
+
+    <div class="tab" role="tablist" aria-label="Jenis HP">
+      <button role="tab" id="tab-android" aria-controls="panel-android" aria-selected="true" type="button">Android</button>
+      <button role="tab" id="tab-ios" aria-controls="panel-ios" aria-selected="false" tabindex="-1" type="button">iPhone</button>
     </div>
 
-    <div class="sambutan">
-      <span class="label-kecil">Ujian Berbasis Online</span>
-      <h1>Ujian digital yang mudah, aman, dan terpercaya</h1>
-      <p><strong>EXAM MAPPAGURU</strong> adalah aplikasi ujian digital untuk mewujudkan pelaksanaan ujian yang tertib dan akurat, dengan pengaturan waktu otomatis serta hasil penilaian yang tersimpan secara aman.</p>
-    </div>
+    <ol class="langkah" id="panel-android" role="tabpanel" aria-labelledby="tab-android">
+      <li><strong>Buka alamat ujian di Chrome</strong><span>Gunakan Chrome, jangan dari dalam WhatsApp atau Instagram.</span></li>
+      <li><strong>Ketuk tombol Instal Aplikasi di atas</strong><span>Kalau tidak ada, ketuk menu titik tiga di pojok kanan atas Chrome.</span></li>
+      <li><strong>Pilih Instal aplikasi</strong><span>Di sebagian HP namanya Tambahkan ke layar utama.</span></li>
+      <li><strong>Ketuk Instal</strong><span>Cari ikon EXAM Mappaguru di layar utama, lalu ketuk untuk membuka.</span></li>
+    </ol>
 
-    <figure class="foto-sampul">
-      <picture>
-        <source type="image/webp" srcset="sampul-login-800.webp 800w, sampul-login-1600.webp 1600w" sizes="(max-width: 900px) 100vw, 55vw">
-        <img src="sampul-login.jpg" width="1600" height="900" alt="Upacara siswa UPTD SPF SMP Negeri 16 Makassar - Asesmen Sumatif" decoding="async" fetchpriority="high">
-      </picture>
-    </figure>
+    <ol class="langkah" id="panel-ios" role="tabpanel" aria-labelledby="tab-ios" hidden>
+      <li><strong>Buka alamat ujian di Safari</strong><span>Jangan dari dalam WhatsApp atau Instagram. Salin alamatnya, lalu tempel di Safari.</span></li>
+      <li><strong>Ketuk tombol Bagikan</strong><span>Ikon kotak dengan panah ke atas, di bagian bawah layar.</span></li>
+      <li><strong>Gulir, lalu pilih Tambah ke Layar Utama</strong><span>Kalau tidak terlihat, gulir daftar menu ke bawah.</span></li>
+      <li><strong>Ketuk Tambah</strong><span>Ikon EXAM Mappaguru muncul di layar utama.</span></li>
+    </ol>
+
+    <p class="catatan">Tidak bisa memasang? Kamu tetap bisa mengerjakan ujian lewat <a href="https://exam.mappaguruonline.my.id/">alamat ujian</a> di browser, tetapi tampilannya tidak sepenuh layar.</p>
   </section>
 
-  <section class="formulir">
-    <div class="kartu-masuk">
-      <form id="form" autocomplete="on" novalidate>
-        <h2>Selamat datang</h2>
-        <p class="ket">Masuk memakai akun yang diberikan sekolah.</p>
-        <div id="pesan" style="margin-top:1rem"></div>
-        <label class="f">NISN / NIP / Username
-          <input class="input" id="user" name="username" autocomplete="username" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Contoh: 0012345678" required>
-        </label>
-        <label class="f">Password
-          <span class="pw-baris">
-            <input class="input" id="pass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
-            <button class="btn btn-teks" id="lihat" type="button">Tampilkan</button>
-          </span>
-        </label>
-        <button class="btn btn-primary btn-besar" id="kirim" type="submit" style="width:100%">Masuk</button>
-      </form>
-      <div id="belum" hidden>
-        <h2>Akun belum bisa dipakai di sini</h2>
-        <p id="belum-teks" class="ket"></p>
-        <button class="btn" id="keluar" type="button" style="margin-top:.8rem">Keluar</button>
+  <section class="wrap bagian">
+    <div class="dua-kolom">
+      <div>
+        <h2>Sebelum ujian dimulai</h2>
+        <p class="pengantar">Empat hal ini mencegah akunmu bermasalah di tengah ujian.</p>
+      </div>
+      <ul class="cek">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
+          <div><strong>Nyalakan GPS</strong><span>Aplikasi memeriksa bahwa kamu berada di area sekolah sebelum ujian dibuka.</span></div></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
+          <div><strong>Pastikan internet stabil</strong><span>Internet putus lebih dari 60 detik dicatat sebagai pelanggaran.</span></div></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
+          <div><strong>Jangan keluar dari layar ujian</strong><span>Membuka aplikasi lain dicatat sebagai pelanggaran. Setelah 3 kali, akunmu diblokir dan harus dibuka oleh pengawas.</span></div></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
+          <div><strong>Pakai satu HP saja</strong><span>Satu akun hanya bisa dipakai di satu HP. Kalau ganti HP, minta pengawas mereset perangkatmu.</span></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap bagian">
+    <div class="qr-kartu">
+      <svg class="qr" viewBox="-3 -3 35 35" role="img" aria-label="Kode QR menuju https://exam.mappaguruonline.my.id/" shape-rendering="crispEdges"><rect x="-3" y="-3" width="35" height="35" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM14 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM14 2h1v1h-1zM15 2h1v1h-1zM17 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM18 3h1v1h-1zM19 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM23 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM28 9h1v1h-1zM0 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM14 10h1v1h-1zM19 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM7 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM15 11h1v1h-1zM16 11h1v1h-1zM19 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM26 11h1v1h-1zM27 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM25 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM0 13h1v1h-1zM2 13h1v1h-1zM5 13h1v1h-1zM11 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM24 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM1 15h1v1h-1zM2 15h1v1h-1zM4 15h1v1h-1zM7 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM20 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM1 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM27 16h1v1h-1zM2 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM25 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM17 18h1v1h-1zM22 18h1v1h-1zM24 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM2 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM17 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM27 19h1v1h-1zM28 19h1v1h-1zM0 20h1v1h-1zM3 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM12 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM17 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM16 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM27 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM18 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM9 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM27 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM12 26h1v1h-1zM14 26h1v1h-1zM21 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM10 27h1v1h-1zM11 27h1v1h-1zM13 27h1v1h-1zM14 27h1v1h-1zM15 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM20 27h1v1h-1zM21 27h1v1h-1zM27 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM12 28h1v1h-1zM15 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM27 28h1v1h-1z" fill="#14213d"/></svg>
+      <div>
+        <h2>Pakai laptop atau layar proyektor?</h2>
+        <p class="pengantar" style="margin-bottom:0">Pindai kode ini dari kamera HP untuk membuka halaman ujian, atau salin alamatnya.</p>
+        <span class="alamat">https://exam.mappaguruonline.my.id/</span>
+        <button type="button" class="btn-kecil" id="salin">Salin alamat</button>
       </div>
     </div>
-    <p class="bantuan">Siswa memakai NISN, guru memakai NIP. Lupa password? Hubungi admin sekolah.</p>
   </section>
 </main>
 
-<footer class="footer-masuk">
-  <span>Hak Cipta Dilindungi Undang-Undang</span><span class="sep">&bull;</span><span>&copy; <span id="tahun-berjalan">2026</span></span><span class="sep">&bull;</span><strong>EXAM MAPPAGURU</strong>
+<footer>
+  <div class="wrap">
+    <p>Mappaguru Exam, aplikasi ujian berbasis smartphone.</p>
+    <p>Ada kendala saat memasang? Tanyakan ke pengawas ujian atau guru kamu.</p>
+  </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js"></script>
-<script src="common.js"></script>
 <script>
-"use strict";
-const $ = (s) => document.querySelector(s);
-$("#sekolah-kecil").textContent = CONFIG.NAMA_SEKOLAH;
-$("#tahun-berjalan").textContent = new Date().getFullYear();
-// jam & tanggal di panel kiri
-function perbaruiJam() {
-  const d = new Date();
-  const j = $("#jam-waktu"), t = $("#jam-tanggal");
-  if (!j || !t) return;
-  j.textContent = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
-  t.textContent = d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
-perbaruiJam(); setInterval(perbaruiJam, 20000);
+(function () {
+  var APP_URL = 'https://exam.mappaguruonline.my.id/';
+  var ua = navigator.userAgent || '';
+  var iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var terpasang = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var dalamAplikasi = /FBAN|FBAV|Instagram|TikTok|Snapchat|MicroMessenger|Line\//i.test(ua) || /; wv\)/.test(ua);
 
+  var btn = document.getElementById('btn'), btnTeks = document.getElementById('btn-teks'), status = document.getElementById('status');
+  var tawaran = null, mode = 'manual';
 
-function tampilPesan(teks, jenis = "galat-form") {
-  $("#pesan").innerHTML = teks ? `<div class="${jenis}" role="alert">${esc(teks)}</div>` : "";
-}
+  function setStatus(t, ok) { status.textContent = t || ''; status.className = 'status' + (ok ? ' ok' : ''); }
+  function modeBuka() { mode = 'buka'; btn.setAttribute('href', APP_URL); btnTeks.textContent = 'Buka Aplikasi'; }
 
-function arahkan(profil) {
-  if (profil.peran === "admin") { location.replace("admin.html"); return; }
-  if (profil.peran === "siswa") { location.replace("siswa.html"); return; }
-  if (profil.peran === "guru") { location.replace("guru.html"); return; }
-  $("#form").hidden = true;
-  $("#belum").hidden = false;
-  $("#belum-teks").textContent = "Peran akun ini belum dikenali. Hubungi admin sekolah.";
-}
+  // ---- tab Android / iPhone ----
+  var tabs = [document.getElementById('tab-android'), document.getElementById('tab-ios')];
+  function pilihTab(i, fokus) {
+    tabs.forEach(function (t, k) {
+      var aktif = k === i;
+      t.setAttribute('aria-selected', aktif ? 'true' : 'false');
+      t.tabIndex = aktif ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !aktif;
+    });
+    if (fokus) tabs[i].focus();
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { pilihTab(i); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pilihTab(1 - i, true); }
+    });
+  });
+  if (iOS) pilihTab(1);
 
-$("#lihat").onclick = () => {
-  const p = $("#pass");
-  p.type = p.type === "password" ? "text" : "password";
-  $("#lihat").textContent = p.type === "password" ? "Tampilkan" : "Sembunyikan";
-};
-$("#keluar").onclick = async () => { await keluarAman(); location.reload(); };
+  // ---- keadaan awal ----
+  if (dalamAplikasi) document.getElementById('peringatan').hidden = false;
+  if (terpasang) {
+    modeBuka();
+    setStatus('Aplikasi sudah terpasang di HP ini.', true);
+  } else if (iOS) {
+    mode = 'ios'; btnTeks.textContent = 'Lihat Cara Pasang di iPhone';
+  } else {
+    btnTeks.textContent = 'Buka Aplikasi Ujian';
+    btn.setAttribute('href', APP_URL);
+    setStatus('Setelah terbuka, pasang lewat menu titik tiga lalu Instal aplikasi.');
+  }
 
-$("#form").onsubmit = async (e) => {
-  e.preventDefault();
-  tampilPesan("");
-  if (configBelumDiisi()) return tampilPesan("Pengaturan belum diisi. Buka config.js dan isi SUPABASE_URL serta SUPABASE_ANON_KEY.");
-  const u = norm($("#user").value);
-  const pw = $("#pass").value;
-  if (!usernameValid(u) || !pw) return tampilPesan("Isi username dan password dengan benar.");
+  // ---- Android/Chrome: tombol Instal asli ----
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    tawaran = e;
+    if (terpasang) return;
+    mode = 'instal';
+    btn.setAttribute('href', '#cara');
+    btnTeks.textContent = 'Instal Aplikasi';
+    setStatus('');
+  });
 
-  const tombol = $("#kirim");
-  tombol.disabled = true; tombol.textContent = "Memeriksa...";
-  try {
-    const { error } = await sb.auth.signInWithPassword({ email: emailDari(u), password: pw });
-    if (error) {
-      const m = (error.message || "").toLowerCase();
-      if (m.includes("banned")) return tampilPesan("Akun ini dinonaktifkan. Hubungi admin sekolah.");
-      if (m.includes("rate") || error.status === 429) return tampilPesan("Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.");
-      return tampilPesan("Username atau password salah.");
+  function berhasil() {
+    tawaran = null;
+    modeBuka();
+    setStatus('Terpasang. Cari ikon EXAM Mappaguru di layar utama.', true);
+    var ikon = document.getElementById('ikon-kita');
+    ikon.classList.remove('pop'); void ikon.offsetWidth; ikon.classList.add('pop');
+  }
+  window.addEventListener('appinstalled', berhasil);
+
+  btn.addEventListener('click', function (e) {
+    if (mode === 'instal' && tawaran) {
+      e.preventDefault();
+      tawaran.prompt();
+      tawaran.userChoice.then(function (h) {
+        if (h.outcome === 'accepted') berhasil();
+        else { tawaran = null; mode = 'manual'; setStatus('Pemasangan dibatalkan. Ikuti langkah di bawah untuk mencoba lagi.'); }
+      });
+    } else if (mode === 'ios') {
+      e.preventDefault();
+      pilihTab(1);
+      document.getElementById('cara').scrollIntoView({ behavior: 'smooth' });
     }
-    const profil = await ambilProfilSaya();
-    if (!profil) { await keluarAman(); return tampilPesan("Akun belum terdaftar di sekolah. Hubungi admin."); }
-    if (!profil.aktif) { await keluarAman(); return tampilPesan("Akun ini dinonaktifkan. Hubungi admin sekolah."); }
-    arahkan(profil);
-  } catch (err) {
-    tampilPesan("Tidak bisa terhubung ke server. Periksa koneksi internet.");
-  } finally {
-    tombol.disabled = false; tombol.textContent = "Masuk";
-  }
-};
+  });
 
-(async () => {
-  if (configBelumDiisi()) {
-    $("#pesan").innerHTML = '<div class="info-form">Pengaturan belum diisi. Buka <b>config.js</b> dan isi SUPABASE_URL serta SUPABASE_ANON_KEY.</div>';
-    return;
-  }
-  try {
-    const profil = await ambilProfilSaya();
-    if (profil && profil.aktif) arahkan(profil);
-  } catch (e) { /* tetap tampilkan formulir */ }
+  // ---- salin alamat ----
+  var salin = document.getElementById('salin');
+  salin.addEventListener('click', function () {
+    function ok() { salin.textContent = 'Alamat tersalin'; salin.disabled = true; setTimeout(function () { salin.textContent = 'Salin alamat'; salin.disabled = false; }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(APP_URL).then(ok, function () { window.prompt('Salin alamat ini:', APP_URL); });
+    else window.prompt('Salin alamat ini:', APP_URL);
+  });
+
+  // ---- service worker (sama dengan aplikasi; diabaikan jika file tidak ada di folder ini) ----
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(function () {});
 })();
 </script>
 </body>
